@@ -22,13 +22,25 @@ print(calculate_average([]))
         "problem": problem,
         "code": code,
         "analysis": "",
+        "bug_report": "",
+        "solution": "",
+        "verification": "",
         "result": "",
     }
 
     output = graph.invoke(initial_state)
 
-    print("\n===== DEBUGGING RESULT =====\n")
-    print(output["result"])
+    print("\n===== CODE ANALYSIS =====\n")
+    print(output["analysis"])
+
+    print("\n===== BUG REPORT =====\n")
+    print(output["bug_report"])
+
+    print("\n===== PROPOSED SOLUTION =====\n")
+    print(output["solution"])
+
+    print("\n===== VERIFICATION =====\n")
+    print(output["verification"])
 
 
 if __name__ == "__main__":

@@ -5,15 +5,18 @@ def test_debug_graph():
     graph = build_debug_graph()
 
     state = {
-        "problem": "The program crashes when dividing by zero.",
-        "code": """def divide(a, b):
+    "problem": "The program crashes when dividing by zero.",
+    "code": """def divide(a, b):
     return a / b
 
 print(divide(10, 0))
 """,
-        "analysis": "",
-        "result": "",
-    }
+    "analysis": "",
+    "bug_report": "",
+    "solution": "",
+    "verification": "",
+    "result": "",
+}
 
     output = graph.invoke(state)
 
