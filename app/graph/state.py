@@ -2,9 +2,11 @@ from typing import TypedDict
 
 
 class DebugState(TypedDict):
+    # Input
     problem: str
     code: str
 
+    # Initial LLM analysis
     analysis: str
 
     # LLM-derived reasoning signals
@@ -22,7 +24,7 @@ class DebugState(TypedDict):
     max_nesting_depth: int
     parameters: int
 
-    # Routing
+    # Adaptive routing
     complexity: float
     escalation_score: float
     collaboration_level: str
@@ -31,5 +33,17 @@ class DebugState(TypedDict):
     bug_report: str
     specialist_review: str
     solution: str
+
+    # Execution-based verification
+    test_cases: list
+    execution_results: list
+    tests_passed: int
+    tests_failed: int
+    execution_status: str
+
+    # Self-correction
+    correction_attempts: int
+
+    # Final verification
     verification: str
     result: str

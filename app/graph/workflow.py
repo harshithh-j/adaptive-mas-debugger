@@ -1,6 +1,7 @@
 from langgraph.graph import StateGraph, START, END
 
 from app.graph.state import DebugState
+
 from app.graph.nodes import (
     code_analyst_node,
     adaptive_router_node,
@@ -9,6 +10,9 @@ from app.graph.nodes import (
     debugger_node,
     verifier_node,
 )
+
+
+MAX_CORRECTION_ATTEMPTS = 2
 
 
 def route_after_analysis(state: DebugState) -> str:
@@ -32,25 +36,63 @@ def route_after_bug_finder(state: DebugState) -> str:
     return "debugger"
 
 
+def route_after_verification(state: DebugState) -> str:
+    """
+    Decide whether the debugging solution should be accepted,
+    regenerated, or terminated after reaching the retry limit.
+    """
+
+    if state["execution_status"] == "PASSED":
+        return "end"
+
+    if state["correction_attempts"] < MAX_CORRECTION_ATTEMPTS:
+        return "retry"
+
+    return "end"
+
+
 def build_debug_graph():
 
     graph = StateGraph(DebugState)
 
-    graph.add_node("code_analyst", code_analyst_node)
-    graph.add_node("adaptive_router", adaptive_router_node)
-    graph.add_node("bug_finder", bug_finder_node)
-    graph.add_node("specialist", specialist_node)
-    graph.add_node("debugger", debugger_node)
-    graph.add_node("verifier", verifier_node)
+    graph.add_node(
+        "code_analyst",
+        code_analyst_node,
+    )
+
+    graph.add_node(
+        "adaptive_router",
+        adaptive_router_node,
+    )
+
+    graph.add_node(
+        "bug_finder",
+        bug_finder_node,
+    )
+
+    graph.add_node(
+        "specialist",
+        specialist_node,
+    )
+
+    graph.add_node(
+        "debugger",
+        debugger_node,
+    )
+
+    graph.add_node(
+        "verifier",
+        verifier_node,
+    )
 
     graph.add_edge(
         START,
-        "code_analyst"
+        "code_analyst",
     )
 
     graph.add_edge(
         "code_analyst",
-        "adaptive_router"
+        "adaptive_router",
     )
 
     graph.add_conditional_edges(
@@ -74,17 +116,21 @@ def build_debug_graph():
 
     graph.add_edge(
         "specialist",
-        "debugger"
+        "debugger",
     )
 
     graph.add_edge(
         "debugger",
-        "verifier"
+        "verifier",
     )
 
-    graph.add_edge(
+    graph.add_conditional_edges(
         "verifier",
-        END
+        route_after_verification,
+        {
+            "retry": "debugger",
+            "end": END,
+        },
     )
 
     return graph.compile()

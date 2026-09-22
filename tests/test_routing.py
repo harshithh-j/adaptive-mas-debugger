@@ -5,34 +5,31 @@ def run_case(name, problem, code):
     graph = build_debug_graph()
 
     initial_state = {
-        "problem": problem,
-        "code": code,
+    "problem": problem,
+    "code": code,
 
-        "analysis": "",
+    "test_cases": [
+        {
+            "test_code": "assert True"
+        }
+    ],
 
-        "uncertainty": 0.0,
-        "ambiguity": 0.0,
-        "confidence": 0.0,
+    "analysis": "",
 
-        "lines_of_code": 0,
-        "functions": 0,
-        "classes": 0,
-        "loops": 0,
-        "conditionals": 0,
-        "branches": 0,
-        "max_nesting_depth": 0,
-        "parameters": 0,
+    "complexity": 0.0,
+    "uncertainty": 0.0,
+    "ambiguity": 0.0,
+    "confidence": 0.0,
 
-        "complexity": 0.0,
-        "escalation_score": 0.0,
-        "collaboration_level": "",
+    "escalation_score": 0.0,
+    "collaboration_level": "",
 
-        "bug_report": "",
-        "specialist_review": "",
-        "solution": "",
-        "verification": "",
-        "result": "",
-    }
+    "bug_report": "",
+    "specialist_review": "",
+    "solution": "",
+    "verification": "",
+    "result": "",
+}
 
     output = graph.invoke(initial_state)
 

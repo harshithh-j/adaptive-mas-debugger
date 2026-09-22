@@ -21,87 +21,140 @@ returns the wrong student.
             highest = student
 
     return highest
-
-
-students = [
-    {"name": "Alice", "scores": [80, 90, 70]},
-    {"name": "Bob", "scores": [95, 85, 90]},
-    {"name": "Charlie", "scores": [60, 100, 80]}
-]
-
-print(highest_student(students))
 """
 
     graph = build_debug_graph()
 
-    initial_state = {
-        "problem": problem,
-        "code": code,
+    initial_state = initial_state = {
+    "problem": problem,
+    "code": code,
 
-        "analysis": "",
+    "analysis": "",
 
-        "complexity": 0.0,
-        "uncertainty": 0.0,
-        "ambiguity": 0.0,
-        "confidence": 0.0,
+    # LLM reasoning signals
+    "uncertainty": 0.0,
+    "ambiguity": 0.0,
+    "confidence": 0.0,
 
-        "escalation_score": 0.0,
-        "collaboration_level": "",
+    # Code complexity
+    "lines_of_code": 0,
+    "functions": 0,
+    "classes": 0,
+    "loops": 0,
+    "conditionals": 0,
+    "branches": 0,
+    "max_nesting_depth": 0,
+    "parameters": 0,
 
-        "bug_report": "",
-        "specialist_review": "",
-        "solution": "",
-        "verification": "",
-        "result": "",
-    }
+    "complexity": 0.0,
+
+    # Adaptive routing
+    "escalation_score": 0.0,
+    "collaboration_level": "",
+
+    # Multi-agent reasoning
+    "bug_report": "",
+    "specialist_review": "",
+    "solution": "",
+
+    # Execution-based verification
+"test_cases": [
+    {
+        "test_code": """
+students = [
+    {"name": "Alice", "scores": [80, 90, 70]},
+    {"name": "Bob", "scores": [95, 85, 90]},
+    {"name": "Charlie", "scores": [60, 100, 80]},
+]
+
+result = highest_student(students)
+
+assert result["name"] == "Bob"
+"""
+    },
+    {
+        "test_code": """
+students = [
+    {"name": "Alice", "scores": [100, 100]},
+    {"name": "Bob", "scores": [50, 60]},
+]
+
+result = highest_student(students)
+
+assert result["name"] == "Alice"
+"""
+    },
+],
+
+"execution_results": [],
+"tests_passed": 0,
+"tests_failed": 0,
+"execution_status": "",
+
+# Self-correction
+"correction_attempts": 0,
+
+# Final verification
+"verification": "",
+"result": "",
+
+    # Final verification
+    "verification": "",
+    "result": "",
+}
 
     output = graph.invoke(initial_state)
 
-    print("\n==============================")
-    print("INITIAL ANALYSIS")
-    print("==============================\n")
+    print("\n========== ADAPTIVE DEBUGGING RESULT ==========")
+
+    print("\n--- ROUTING ---")
+    print("Complexity:", output["complexity"])
+    print("Uncertainty:", output["uncertainty"])
+    print("Ambiguity:", output["ambiguity"])
+    print("Confidence:", output["confidence"])
+    print("Escalation Score:", output["escalation_score"])
+    print("Collaboration Level:", output["collaboration_level"])
+
+    print("\n--- CODE ANALYSIS ---")
     print(output["analysis"])
 
-    print("\n==============================")
-    print("ROUTING SIGNALS")
-    print("==============================\n")
+    print("\n--- BUG REPORT ---")
+    print(output["bug_report"])
 
-    print(f"Complexity:   {output['complexity']:.2f}")
-    print(f"Uncertainty:  {output['uncertainty']:.2f}")
-    print(f"Ambiguity:    {output['ambiguity']:.2f}")
-    print(f"Confidence:   {output['confidence']:.2f}")
-
-    print(
-        f"\nEscalation Score: "
-        f"{output['escalation_score']:.2f}"
-    )
-
-    print(
-        f"Collaboration Level: "
-        f"{output['collaboration_level'].upper()}"
-    )
-
-    if output["bug_report"]:
-        print("\n==============================")
-        print("BUG FINDER")
-        print("==============================\n")
-        print(output["bug_report"])
-
-    if output["specialist_review"]:
-        print("\n==============================")
-        print("SPECIALIST REVIEW")
-        print("==============================\n")
+    if output["collaboration_level"] == "full":
+        print("\n--- SPECIALIST REVIEW ---")
         print(output["specialist_review"])
 
-    print("\n==============================")
-    print("PROPOSED SOLUTION")
-    print("==============================\n")
+    print("\n--- GENERATED SOLUTION ---")
     print(output["solution"])
 
-    print("\n==============================")
-    print("VERIFICATION")
-    print("==============================\n")
+    print("\n--- EXECUTION RESULTS ---")
+
+    for index, result in enumerate(
+        output["execution_results"],
+        start=1,
+    ):
+        print(f"\nTest {index}")
+        print("Passed:", result["passed"])
+        print("Return Code:", result["return_code"])
+        print("Timed Out:", result["timed_out"])
+
+        if result["stdout"]:
+            print("Output:")
+            print(result["stdout"])
+
+        if result["stderr"]:
+            print("Error:")
+            print(result["stderr"])
+
+    print("\nTests Passed:", output["tests_passed"])
+    print("Tests Failed:", output["tests_failed"])
+    print("Execution Status:", output["execution_status"])
+
+    print("\n--- FINAL VERIFICATION ---")
     print(output["verification"])
+
+    print("\n==============================================")
 
 
 if __name__ == "__main__":

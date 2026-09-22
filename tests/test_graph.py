@@ -6,33 +6,39 @@ def test_adaptive_debug_graph():
     graph = build_debug_graph()
 
     state = {
-        "problem": """
-        The program crashes when dividing by zero.
-        """,
+    "problem": """
+    The program crashes when dividing by zero.
+    """,
 
-        "code": """def divide(a, b):
+    "code": """def divide(a, b):
     return a / b
-
-print(divide(10, 0))
 """,
 
-        "analysis": "",
+    "test_cases": [
+        {
+            "test_code": """
+result = divide(10, 2)
+assert result == 5
+"""
+        }
+    ],
 
-        "complexity": 0.0,
-        "uncertainty": 0.0,
-        "ambiguity": 0.0,
-        "confidence": 0.0,
+    "analysis": "",
 
-        "escalation_score": 0.0,
-        "collaboration_level": "",
+    "complexity": 0.0,
+    "uncertainty": 0.0,
+    "ambiguity": 0.0,
+    "confidence": 0.0,
 
-        "bug_report": "",
-        "specialist_review": "",
-        "solution": "",
-        "verification": "",
-        "result": "",
-    }
+    "escalation_score": 0.0,
+    "collaboration_level": "",
 
+    "bug_report": "",
+    "specialist_review": "",
+    "solution": "",
+    "verification": "",
+    "result": "",
+}
     output = graph.invoke(state)
 
     assert output["analysis"]

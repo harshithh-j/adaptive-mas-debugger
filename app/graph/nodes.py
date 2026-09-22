@@ -9,37 +9,63 @@ from app.analysis.complexity import (
     calculate_complexity_score,
 )
 
+from app.execution.executor import (
+    extract_python_code,
+    run_test_case,
+    run_assertion_test,
+)
+
+
+# ============================================================
+# Utility Functions
+# ============================================================
+
 def _extract_json(text: str) -> dict:
     """
-    Extract a JSON object from the LLM response.
-
-    The model may return plain JSON or JSON inside
-    a markdown code block.
+    Extract a JSON object from an LLM response.
+    Handles JSON wrapped inside Markdown code fences.
     """
 
-    # First try to find a JSON object directly.
-    match = re.search(r"\{.*\}", text, re.DOTALL)
+    code_block_match = re.search(
+        r"```json\s*(.*?)```",
+        text,
+        re.DOTALL | re.IGNORECASE,
+    )
+
+    if code_block_match:
+        json_text = code_block_match.group(1).strip()
+        return json.loads(json_text)
+
+    match = re.search(
+        r"\{.*\}",
+        text,
+        re.DOTALL,
+    )
 
     if not match:
-        raise ValueError("No JSON object found in LLM response.")
+        raise ValueError(
+            "No JSON object found in LLM response."
+        )
 
-    json_text = match.group(0)
-
-    return json.loads(json_text)
+    return json.loads(match.group(0))
 
 
 def _normalize_score(value) -> float:
     """
-    Convert a signal into a valid [0, 1] float.
+    Convert a value into a valid score between 0 and 1.
     """
 
-    try:
-        score = float(value)
-    except (TypeError, ValueError):
-        raise ValueError(f"Invalid score: {value}")
+    score = float(value)
 
-    return max(0.0, min(1.0, score))
+    return max(
+        0.0,
+        min(1.0, score),
+    )
 
+
+# ============================================================
+# Code Analysis Node
+# ============================================================
 
 def code_analyst_node(state: DebugState) -> dict:
     """
@@ -106,6 +132,7 @@ reasoning signals.
 """
 
     raw_response = generate_response(prompt)
+
     print("\n========== RAW ANALYSIS RESPONSE ==========")
     print(raw_response)
     print("============================================\n")
@@ -113,7 +140,9 @@ reasoning signals.
     try:
         data = _extract_json(raw_response)
 
-        analysis = str(data["analysis"])
+        analysis = str(
+            data["analysis"]
+        )
 
         uncertainty = _normalize_score(
             data["uncertainty"]
@@ -148,7 +177,7 @@ reasoning signals.
             "Using neutral reasoning signals."
         )
 
-    # Objective code-complexity analysis
+    # Objective AST-based complexity analysis
     complexity_features = analyze_code_complexity(
         state["code"]
     )
@@ -168,40 +197,49 @@ reasoning signals.
         # Objective complexity score
         "complexity": complexity,
 
-        # Raw complexity features
+        # Raw structural complexity features
         "lines_of_code": complexity_features[
             "lines_of_code"
         ],
+
         "functions": complexity_features[
             "functions"
         ],
+
         "classes": complexity_features[
             "classes"
         ],
+
         "loops": complexity_features[
             "loops"
         ],
+
         "conditionals": complexity_features[
             "conditionals"
         ],
+
         "branches": complexity_features[
             "branches"
         ],
+
         "max_nesting_depth": complexity_features[
             "max_nesting_depth"
         ],
+
         "parameters": complexity_features[
             "parameters"
         ],
     }
 
 
+# ============================================================
+# Adaptive Router Node
+# ============================================================
+
 def adaptive_router_node(state: DebugState) -> dict:
     """
-    Convert the initial diagnostic signals into an
-    escalation score and collaboration level.
-
-    This is deterministic Python logic, not an LLM call.
+    Combines objective complexity and LLM-derived reasoning
+    signals to determine the required level of collaboration.
     """
 
     complexity = state["complexity"]
@@ -209,10 +247,13 @@ def adaptive_router_node(state: DebugState) -> dict:
     ambiguity = state["ambiguity"]
     confidence = state["confidence"]
 
-    # Lack of confidence contributes positively to escalation.
     lack_of_confidence = 1.0 - confidence
 
-    # Initial research configuration.
+    # Prototype escalation score.
+    #
+    # These weights are configurable parameters and will
+    # later be validated experimentally.
+
     escalation_score = (
         0.35 * complexity
         + 0.25 * uncertainty
@@ -220,9 +261,20 @@ def adaptive_router_node(state: DebugState) -> dict:
         + 0.20 * lack_of_confidence
     )
 
-    # Initial configurable thresholds.
+    escalation_score = round(
+        max(
+            0.0,
+            min(1.0, escalation_score),
+        ),
+        4,
+    )
+
+    # Prototype routing thresholds:
     #
-    # These are prototype thresholds, not claimed as optimal.
+    # < 0.35  -> Single-agent
+    # < 0.65  -> Limited collaboration
+    # >= 0.65 -> Full collaboration
+
     if escalation_score < 0.35:
         collaboration_level = "single"
 
@@ -233,17 +285,19 @@ def adaptive_router_node(state: DebugState) -> dict:
         collaboration_level = "full"
 
     return {
-        "escalation_score": round(escalation_score, 4),
+        "escalation_score": escalation_score,
         "collaboration_level": collaboration_level,
     }
 
-
-def debugger_node(state: DebugState) -> dict:
+def bug_finder_node(state: DebugState) -> dict:
+    """
+    Identifies possible bugs and their root causes.
+    """
 
     prompt = f"""
-You are a software debugging specialist.
+You are a bug detection specialist.
 
-Solve the following programming problem.
+Identify the likely bugs and root causes in the following code.
 
 Problem:
 {state["problem"]}
@@ -251,25 +305,194 @@ Problem:
 Code:
 {state["code"]}
 
-Initial analysis:
+Previous code analysis:
 {state["analysis"]}
-
-Bug Finder report:
-{state["bug_report"]}
-
-Independent specialist review:
-{state["specialist_review"]}
-
-Use the available evidence to determine the most likely
-root cause.
 
 Provide:
 
-1. The identified bug
+1. The suspected bug
 2. The root cause
-3. The corrected code
-4. Why the correction solves the problem
-5. Important edge cases
+3. Why the bug occurs
+4. Alternative possible causes
+5. Relevant edge cases
+
+Focus on identifying and reasoning about the problem.
+
+Do not simply assume that the initial analysis is correct.
+"""
+
+    bug_report = generate_response(
+        prompt
+    )
+
+    return {
+        "bug_report": bug_report
+    }
+
+def specialist_node(state: DebugState) -> dict:
+    """
+    Provides an independent specialist review.
+
+    This node is activated only when the adaptive router
+    selects the FULL collaboration path.
+    """
+
+    prompt = f"""
+You are a senior software debugging specialist.
+
+Provide an independent review of the debugging problem.
+
+Problem:
+{state["problem"]}
+
+Original Code:
+{state["code"]}
+
+Initial Analysis:
+{state["analysis"]}
+
+Bug Finder Report:
+{state["bug_report"]}
+
+Your task is to critically evaluate the previous reasoning.
+
+Do NOT blindly agree with the previous agents.
+
+Determine:
+
+1. Whether the suspected bug is actually plausible
+2. Whether there are alternative root causes
+3. Which edge cases are important
+4. What evidence would confirm or reject the diagnosis
+5. What the debugger should consider when creating the fix
+
+Provide a concise technical review.
+"""
+
+    specialist_review = generate_response(
+        prompt
+    )
+
+    return {
+        "specialist_review": specialist_review
+    }
+
+def debugger_node(state: DebugState) -> dict:
+    """
+    Generates a corrected Python program.
+
+    If a previous solution failed execution tests, the debugger
+    uses the execution evidence to generate a new correction.
+    """
+
+    previous_execution = state.get(
+        "execution_results",
+        [],
+    )
+
+    previous_verification = state.get(
+    "verification",
+    "",
+)
+
+    correction_attempt = state.get(
+        "correction_attempts",
+        0,
+    )
+
+    if correction_attempt > 0:
+        correction_context = f"""
+This is correction attempt {correction_attempt}.
+
+The previous generated solution failed execution tests.
+
+Previous execution results:
+{previous_execution}
+
+You MUST use these execution failures to identify
+what was wrong with the previous solution.
+
+Do not repeat the same mistake.
+
+Generate a new corrected solution that satisfies
+the original problem specification and the execution
+tests.
+"""
+    else:
+        correction_context = f"""
+This is correction attempt {correction_attempt}.
+
+The previous generated solution failed execution tests.
+
+Previous execution results:
+{previous_execution}
+
+Previous verification analysis:
+{previous_verification}
+
+You MUST use both the execution failures and the
+verification analysis to identify what was wrong
+with the previous solution.
+
+Do not repeat the same mistake.
+
+Generate a new corrected solution that satisfies
+the original problem specification and the execution
+tests.
+"""
+
+    prompt = f"""
+You are a software debugging specialist.
+
+Develop a concrete correction for the identified bug.
+
+Problem:
+{state["problem"]}
+
+Original Code:
+{state["code"]}
+
+Code Analysis:
+{state["analysis"]}
+
+Bug Report:
+{state["bug_report"]}
+
+Specialist Review:
+{state["specialist_review"]}
+
+{correction_context}
+
+IMPORTANT:
+
+Preserve the intended behavior described in the problem.
+
+Do not introduce new behavior that is not required
+by the problem.
+
+The corrected program must be compatible with the
+expected return types and interfaces of the original
+program.
+
+Return your response using EXACTLY this structure:
+
+EXPLANATION:
+<brief explanation>
+
+CODE:
+<complete corrected Python program>
+
+The CODE section must contain the complete executable
+Python program.
+
+Do not omit imports or required functions.
+
+Do not return pseudocode.
+
+Do not include test code inside the CODE section.
+
+The corrected program should fix the identified bug
+while preserving the original intended functionality.
 """
 
     solution = generate_response(prompt)
@@ -278,131 +501,101 @@ Provide:
         "solution": solution
     }
 
-def bug_finder_node(state: DebugState) -> dict:
-    """
-    Additional specialist activated when the router
-    determines that collaboration is necessary.
-    """
-
-    prompt = f"""
-You are a bug detection specialist in a multi-agent
-software debugging system.
-
-Independently investigate the possible bug.
-
-Problem:
-{state["problem"]}
-
-Code:
-{state["code"]}
-
-Initial analysis:
-{state["analysis"]}
-
-Identify:
-
-1. The most likely bug
-2. Its root cause
-3. Alternative possible causes
-4. Relevant edge cases
-5. Any concerns with the initial analysis
-
-Do not simply agree with the initial analysis.
-Critically evaluate it.
-"""
-
-    bug_report = generate_response(prompt)
-
-    return {
-        "bug_report": bug_report
-    }
-
-
 def verifier_node(state: DebugState) -> dict:
     """
-    Final verification agent.
-
-    Verification is common to all collaboration levels.
+    Verifies the generated solution using actual assertion-based
+    execution tests, followed by LLM interpretation.
     """
 
-    prompt = f"""
+    corrected_code = extract_python_code(
+        state["solution"]
+    )
+
+    execution_results = []
+
+    tests_passed = 0
+    tests_failed = 0
+
+    for test_case in state["test_cases"]:
+
+        result = run_assertion_test(
+            code=corrected_code,
+            test_code=test_case["test_code"],
+        )
+
+        execution_results.append(result)
+
+        if result["passed"]:
+            tests_passed += 1
+        else:
+            tests_failed += 1
+
+    if tests_failed == 0:
+        execution_status = "PASSED"
+    else:
+        execution_status = "FAILED"
+
+    verification_prompt = f"""
 You are a strict code verification specialist.
 
-Evaluate the proposed debugging solution.
+Evaluate the proposed debugging solution using the
+ACTUAL execution results below.
 
 Problem:
 {state["problem"]}
 
-Original code:
+Original Code:
 {state["code"]}
 
-Initial analysis:
-{state["analysis"]}
-
-Bug report:
-{state["bug_report"]}
-
-Proposed solution:
+Proposed Solution:
 {state["solution"]}
+
+Execution Results:
+{execution_results}
+
+Tests Passed:
+{tests_passed}
+
+Tests Failed:
+{tests_failed}
+
+Execution Status:
+{execution_status}
 
 Determine:
 
 1. Whether the identified bug is correct
-2. Whether the proposed solution fixes it
-3. Whether important edge cases remain
-4. Whether the solution should be accepted
-5. Any corrections that are still necessary
+2. Whether the proposed solution fixes the bug
+3. Whether the execution results support the solution
+4. Whether important bugs or edge cases remain
+5. Whether the solution should be accepted
+
+IMPORTANT:
+
+Do not claim that the solution works if execution tests failed.
+
+Do not ignore failed tests.
+
+Base your conclusion on the actual execution evidence.
 
 Give a clear final verdict.
 """
 
-    verification = generate_response(prompt)
+    verification = generate_response(
+        verification_prompt
+    )
+
+    correction_attempts = state.get("correction_attempts", 0)
+
+    if execution_status == "FAILED":
+        correction_attempts += 1
 
     return {
+        "execution_results": execution_results,
+        "tests_passed": tests_passed,
+        "tests_failed": tests_failed,
+        "execution_status": execution_status,
+        "correction_attempts": correction_attempts,
         "verification": verification,
         "result": verification,
-    }
-
-
-
-def specialist_node(state: DebugState) -> dict:
-    """
-    Additional specialist used only for high-escalation
-    debugging problems.
-    """
-
-    prompt = f"""
-You are an independent senior debugging specialist.
-
-Perform a second, independent investigation of this
-debugging problem.
-
-Problem:
-{state["problem"]}
-
-Code:
-{state["code"]}
-
-Initial analysis:
-{state["analysis"]}
-
-Bug Finder report:
-{state["bug_report"]}
-
-Do not blindly agree with the other agents.
-
-Determine:
-
-1. Whether the suspected root cause is correct
-2. Whether another root cause is possible
-3. Whether the proposed debugging direction is sound
-4. What the final debugger should pay special attention to
-
-Provide a concise technical assessment.
-"""
-
-    specialist_review = generate_response(prompt)
-
-    return {
-        "specialist_review": specialist_review
     }
