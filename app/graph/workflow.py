@@ -50,10 +50,35 @@ def route_after_verification(state: DebugState) -> str:
 
     return "end"
 
+def route_after_retry(state: DebugState) -> str:
+    if state["collaboration_level"] == "single":
+        return "specialist"
+
+    return "debugger"
+
+def retry_router_node(state: DebugState) -> dict:
+    if state["collaboration_level"] == "single":
+        return {
+            "collaboration_level": "escalated"
+        }
+
+    return {}
+
 
 def build_debug_graph():
 
     graph = StateGraph(DebugState)
+
+    graph.add_node("retry_router", retry_router_node)
+
+    graph.add_conditional_edges(
+        "retry_router",
+        route_after_retry,
+        {
+            "specialist": "specialist",
+            "debugger": "debugger",
+        },
+    )
 
     graph.add_node(
         "code_analyst",
@@ -125,12 +150,12 @@ def build_debug_graph():
     )
 
     graph.add_conditional_edges(
-        "verifier",
-        route_after_verification,
-        {
-            "retry": "debugger",
-            "end": END,
-        },
-    )
+    "verifier",
+    route_after_verification,
+    {
+        "retry": "retry_router",
+        "end": END,
+    },
+)
 
     return graph.compile()
