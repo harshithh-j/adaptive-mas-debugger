@@ -15,6 +15,26 @@ from app.graph.nodes import (
 MAX_CORRECTION_ATTEMPTS = 2
 
 
+def track_node(name: str, node_function):
+    """
+    Track every execution of a workflow node.
+    Repeated executions during retries are recorded separately.
+    """
+
+    def tracked_node(state: DebugState) -> dict:
+        result = node_function(state)
+
+        activated_nodes = list(state.get("nodes_activated", []))
+        activated_nodes.append(name)
+
+        return {
+            **result,
+            "nodes_activated": activated_nodes,
+        }
+
+    return tracked_node
+
+
 def route_after_analysis(state: DebugState) -> str:
 
     level = state["collaboration_level"]
@@ -37,12 +57,11 @@ def route_after_bug_finder(state: DebugState) -> str:
 
 
 def route_after_verification(state: DebugState) -> str:
-    """
-    Decide whether the debugging solution should be accepted,
-    regenerated, or terminated after reaching the retry limit.
-    """
 
     if state["execution_status"] == "PASSED":
+        return "end"
+
+    if state["execution_status"] == "NOT_VERIFIED":
         return "end"
 
     if state["correction_attempts"] < MAX_CORRECTION_ATTEMPTS:
@@ -50,13 +69,17 @@ def route_after_verification(state: DebugState) -> str:
 
     return "end"
 
+
 def route_after_retry(state: DebugState) -> str:
-    if state["collaboration_level"] == "single":
+
+    if state["collaboration_level"] == "escalated":
         return "specialist"
 
     return "debugger"
 
+
 def retry_router_node(state: DebugState) -> dict:
+
     if state["collaboration_level"] == "single":
         return {
             "collaboration_level": "escalated"
@@ -69,45 +92,39 @@ def build_debug_graph():
 
     graph = StateGraph(DebugState)
 
-    graph.add_node("retry_router", retry_router_node)
-
-    graph.add_conditional_edges(
+    graph.add_node(
         "retry_router",
-        route_after_retry,
-        {
-            "specialist": "specialist",
-            "debugger": "debugger",
-        },
+        track_node("retry_router", retry_router_node),
     )
 
     graph.add_node(
         "code_analyst",
-        code_analyst_node,
+        track_node("code_analyst", code_analyst_node),
     )
 
     graph.add_node(
         "adaptive_router",
-        adaptive_router_node,
+        track_node("adaptive_router", adaptive_router_node),
     )
 
     graph.add_node(
         "bug_finder",
-        bug_finder_node,
+        track_node("bug_finder", bug_finder_node),
     )
 
     graph.add_node(
         "specialist",
-        specialist_node,
+        track_node("specialist", specialist_node),
     )
 
     graph.add_node(
         "debugger",
-        debugger_node,
+        track_node("debugger", debugger_node),
     )
 
     graph.add_node(
         "verifier",
-        verifier_node,
+        track_node("verifier", verifier_node),
     )
 
     graph.add_edge(
@@ -150,12 +167,21 @@ def build_debug_graph():
     )
 
     graph.add_conditional_edges(
-    "verifier",
-    route_after_verification,
-    {
-        "retry": "retry_router",
-        "end": END,
-    },
-)
+        "verifier",
+        route_after_verification,
+        {
+            "retry": "retry_router",
+            "end": END,
+        },
+    )
+
+    graph.add_conditional_edges(
+        "retry_router",
+        route_after_retry,
+        {
+            "specialist": "specialist",
+            "debugger": "debugger",
+        },
+    )
 
     return graph.compile()

@@ -44,6 +44,9 @@ class DebugState(TypedDict):
     # Self-correction
     correction_attempts: int
 
+    # Actual workflow execution tracking
+    nodes_activated: list
+
     # Final verification
     verification: str
     result: str

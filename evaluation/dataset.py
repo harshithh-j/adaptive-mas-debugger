@@ -281,7 +281,7 @@ def shortest_path(graph, start, target):
 
         for neighbor in graph.get(node, []):
             if neighbor not in path:
-                queue.insert(0, (neighbor, path + [neighbor]))
+                queue.append((neighbor, path + [neighbor]))
 
     return None
 """,
@@ -298,9 +298,8 @@ graph = {
 
 result = shortest_path(graph, "A", "E")
 
-assert len(result) == 3
-assert result[0] == "A"
-assert result[-1] == "E"
+assert len(result) == 4
+assert result == ["A", "B", "D", "E"]
 """
         }
     ],

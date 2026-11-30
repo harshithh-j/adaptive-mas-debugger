@@ -381,48 +381,42 @@ def debugger_node(state: DebugState) -> dict:
     """
     Generates a corrected Python program.
 
-    If a previous solution failed execution tests, the debugger
-    uses the execution evidence to generate a new correction.
+    Initial attempts use the analysis and agent findings.
+    Subsequent attempts use actual execution failures
+    and previous verification feedback.
     """
 
+    correction_attempt = state.get(
+        "correction_attempts", 0
+    )
+
     previous_execution = state.get(
-        "execution_results",
-        [],
+        "execution_results", []
     )
 
     previous_verification = state.get(
-    "verification",
-    "",
-)
-
-    correction_attempt = state.get(
-        "correction_attempts",
-        0,
+        "verification", ""
     )
 
-    if correction_attempt > 0:
-        correction_context = f"""
-This is correction attempt {correction_attempt}.
+    if correction_attempt == 0:
 
-The previous generated solution failed execution tests.
+        correction_context = """
+This is the INITIAL debugging attempt.
 
-Previous execution results:
-{previous_execution}
+There is no previous generated solution.
 
-You MUST use these execution failures to identify
-what was wrong with the previous solution.
+Analyze the original code and agent findings carefully.
+Identify the root cause and generate an appropriate fix.
 
-Do not repeat the same mistake.
-
-Generate a new corrected solution that satisfies
-the original problem specification and the execution
-tests.
+Do not assume that any previous correction has failed.
 """
+
     else:
+
         correction_context = f"""
 This is correction attempt {correction_attempt}.
 
-The previous generated solution failed execution tests.
+The previous generated solution did not pass verification.
 
 Previous execution results:
 {previous_execution}
@@ -430,21 +424,18 @@ Previous execution results:
 Previous verification analysis:
 {previous_verification}
 
-You MUST use both the execution failures and the
-verification analysis to identify what was wrong
-with the previous solution.
+Use the actual execution evidence to identify
+what went wrong.
 
 Do not repeat the same mistake.
 
-Generate a new corrected solution that satisfies
-the original problem specification and the execution
-tests.
+Generate a new corrected solution.
 """
 
     prompt = f"""
-You are a software debugging specialist.
+You are an expert software debugging specialist.
 
-Develop a concrete correction for the identified bug.
+Your task is to generate a corrected Python program.
 
 Problem:
 {state["problem"]}
@@ -453,26 +444,23 @@ Original Code:
 {state["code"]}
 
 Code Analysis:
-{state["analysis"]}
+{state.get("analysis", "")}
 
 Bug Report:
-{state["bug_report"]}
+{state.get("bug_report", "")}
 
 Specialist Review:
-{state["specialist_review"]}
+{state.get("specialist_review", "")}
 
 {correction_context}
 
 IMPORTANT:
 
-Preserve the intended behavior described in the problem.
-
-Do not introduce new behavior that is not required
-by the problem.
-
-The corrected program must be compatible with the
-expected return types and interfaces of the original
-program.
+1. Preserve the intended functionality.
+2. Fix the identified root cause.
+3. Consider relevant edge cases.
+4. Preserve the original function interfaces.
+5. Do not introduce unnecessary behavior.
 
 Return your response using EXACTLY this structure:
 
@@ -482,17 +470,12 @@ EXPLANATION:
 CODE:
 <complete corrected Python program>
 
-The CODE section must contain the complete executable
+The CODE section must contain a complete executable
 Python program.
 
-Do not omit imports or required functions.
-
 Do not return pseudocode.
-
-Do not include test code inside the CODE section.
-
-The corrected program should fix the identified bug
-while preserving the original intended functionality.
+Do not omit required imports or functions.
+Do not include test code.
 """
 
     solution = generate_response(prompt)
@@ -503,20 +486,60 @@ while preserving the original intended functionality.
 
 def verifier_node(state: DebugState) -> dict:
     """
-    Verifies the generated solution using actual assertion-based
+    Verifies the generated solution using assertion-based
     execution tests, followed by LLM interpretation.
+
+    Execution results are authoritative. The LLM cannot
+    override the actual execution status.
     """
 
-    corrected_code = extract_python_code(
-        state["solution"]
-    )
+    test_cases = state.get("test_cases", [])
+
+    # No test cases available
+    if not test_cases:
+        return {
+            "execution_results": [],
+            "tests_passed": 0,
+            "tests_failed": 0,
+            "execution_status": "NOT_VERIFIED",
+            "correction_attempts": state.get(
+                "correction_attempts", 0
+            ),
+            "verification": (
+                "Verification could not be completed because "
+                "no test cases were provided."
+            ),
+            "result": (
+                "NOT_VERIFIED: No test cases were provided."
+            ),
+        }
+
+    # Extract generated Python code
+    try:
+        corrected_code = extract_python_code(
+            state["solution"]
+        )
+    except Exception as exc:
+        return {
+            "execution_results": [],
+            "tests_passed": 0,
+            "tests_failed": len(test_cases),
+            "execution_status": "ERROR",
+            "correction_attempts": state.get(
+                "correction_attempts", 0
+            ),
+            "verification": f"Code extraction failed: {exc}",
+            "result": "ERROR: Unable to extract generated code.",
+        }
 
     execution_results = []
 
     tests_passed = 0
     tests_failed = 0
+    execution_error = False
 
-    for test_case in state["test_cases"]:
+    # Execute every assertion-based test
+    for test_case in test_cases:
 
         result = run_assertion_test(
             code=corrected_code,
@@ -530,16 +553,45 @@ def verifier_node(state: DebugState) -> dict:
         else:
             tests_failed += 1
 
-    if tests_failed == 0:
-        execution_status = "PASSED"
-    else:
+            # Distinguish execution errors from assertion failures
+            if (
+                result.get("timed_out", False)
+                or result.get("return_code") is None
+                or (
+                    result.get("return_code", 0) != 0
+                    and "AssertionError" not in result.get(
+                        "stderr", ""
+                    )
+                )
+            ):
+                execution_error = True
+
+    # Determine authoritative execution status
+    if execution_error:
+        execution_status = "ERROR"
+
+    elif tests_failed > 0:
         execution_status = "FAILED"
 
+    elif tests_passed == len(test_cases):
+        execution_status = "PASSED"
+
+    else:
+        execution_status = "NOT_VERIFIED"
+
+    correction_attempts = state.get(
+        "correction_attempts", 0
+    )
+
+    if execution_status in ("FAILED", "ERROR"):
+        correction_attempts += 1
+
+    # LLM interpretation of execution evidence
     verification_prompt = f"""
 You are a strict code verification specialist.
 
 Evaluate the proposed debugging solution using the
-ACTUAL execution results below.
+actual execution results.
 
 Problem:
 {state["problem"]}
@@ -564,31 +616,40 @@ Execution Status:
 
 Determine:
 
-1. Whether the identified bug is correct
-2. Whether the proposed solution fixes the bug
-3. Whether the execution results support the solution
-4. Whether important bugs or edge cases remain
-5. Whether the solution should be accepted
+1. Whether the identified bug is correct.
+2. Whether the proposed solution fixes the bug.
+3. Whether the execution results support the solution.
+4. Whether important bugs or edge cases remain.
+5. Whether the solution should be accepted.
 
 IMPORTANT:
 
-Do not claim that the solution works if execution tests failed.
+The execution status is authoritative.
 
-Do not ignore failed tests.
+Do not claim that the solution passed if execution failed.
+
+Do not claim that verification succeeded if execution
+status is NOT_VERIFIED or ERROR.
 
 Base your conclusion on the actual execution evidence.
-
-Give a clear final verdict.
 """
 
-    verification = generate_response(
-        verification_prompt
+    try:
+        verification = generate_response(
+            verification_prompt
+        )
+    except Exception as exc:
+        verification = (
+            f"LLM verification analysis unavailable: {exc}"
+        )
+
+    # Ensure the final result cannot contradict execution
+    result_summary = (
+        f"Execution Status: {execution_status}\n"
+        f"Tests Passed: {tests_passed}\n"
+        f"Tests Failed: {tests_failed}\n\n"
+        f"{verification}"
     )
-
-    correction_attempts = state.get("correction_attempts", 0)
-
-    if execution_status == "FAILED":
-        correction_attempts += 1
 
     return {
         "execution_results": execution_results,
@@ -597,5 +658,5 @@ Give a clear final verdict.
         "execution_status": execution_status,
         "correction_attempts": correction_attempts,
         "verification": verification,
-        "result": verification,
+        "result": result_summary,
     }

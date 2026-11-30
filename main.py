@@ -1,161 +1,155 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
 from app.graph.workflow import build_debug_graph
+from app.models.llm import reset_llm_metrics, get_llm_metrics
 
 
-def main():
+app = FastAPI(
+    title="Adaptive Multi-Agent Debugger",
+    description=(
+        "Adaptive Multi-Agent Reasoning with Dynamic "
+        "Collaboration Selection for Automated Code Debugging"
+    ),
+    version="1.1.0",
+)
 
-    problem = """
-The program processes a list of student records and should return
-the student with the highest average score. The program sometimes
-returns the wrong student.
-"""
 
-    code = """def highest_student(students):
-    highest = None
-    highest_average = 0
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
-    for student in students:
-        average = sum(student["scores"]) / len(student["scores"])
 
-        if average > highest_average:
-            highest_average = average
-            highest = student
+class TestCase(BaseModel):
+    test_code: str = Field(min_length=1)
 
-    return highest
-"""
 
+class DebugRequest(BaseModel):
+    problem: str = Field(min_length=1)
+    code: str = Field(min_length=1)
+    test_cases: list[TestCase] = Field(min_length=1)
+
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "ok",
+        "service": "Adaptive Multi-Agent Debugger",
+    }
+
+
+@app.post("/debug")
+def debug(request: DebugRequest):
+
+    # Reset LLM metrics
+    reset_llm_metrics()
+
+    # Convert test cases into dictionaries
+    test_cases = [
+        test_case.model_dump()
+        for test_case in request.test_cases
+    ]
+
+    # Initial LangGraph state
+    initial_state = {
+        "problem": request.problem,
+        "code": request.code,
+
+        "analysis": "",
+
+        "uncertainty": 0.0,
+        "ambiguity": 0.0,
+        "confidence": 0.0,
+
+        "lines_of_code": 0,
+        "functions": 0,
+        "classes": 0,
+        "loops": 0,
+        "conditionals": 0,
+        "branches": 0,
+        "max_nesting_depth": 0,
+        "parameters": 0,
+
+        "complexity": 0.0,
+        "escalation_score": 0.0,
+        "collaboration_level": "",
+
+        "bug_report": "",
+        "specialist_review": "",
+        "solution": "",
+
+        "test_cases": test_cases,
+        "execution_results": [],
+        "tests_passed": 0,
+        "tests_failed": 0,
+        "execution_status": "",
+
+        "correction_attempts": 0,
+
+        # Actual workflow execution tracking
+        "nodes_activated": [],
+
+        "verification": "",
+        "result": "",
+    }
+
+    # Build adaptive debugging graph
     graph = build_debug_graph()
 
-    initial_state = initial_state = {
-    "problem": problem,
-    "code": code,
+    # Execute workflow
+    final_state = graph.invoke(initial_state)
 
-    "analysis": "",
+    # Collect LLM metrics
+    metrics = get_llm_metrics()
 
-    # LLM reasoning signals
-    "uncertainty": 0.0,
-    "ambiguity": 0.0,
-    "confidence": 0.0,
+    return {
+        "problem": final_state["problem"],
+        "code": final_state["code"],
 
-    # Code complexity
-    "lines_of_code": 0,
-    "functions": 0,
-    "classes": 0,
-    "loops": 0,
-    "conditionals": 0,
-    "branches": 0,
-    "max_nesting_depth": 0,
-    "parameters": 0,
+        "analysis": final_state["analysis"],
 
-    "complexity": 0.0,
+        "complexity": final_state["complexity"],
 
-    # Adaptive routing
-    "escalation_score": 0.0,
-    "collaboration_level": "",
+        "complexity_features": {
+            "lines_of_code": final_state["lines_of_code"],
+            "functions": final_state["functions"],
+            "classes": final_state["classes"],
+            "loops": final_state["loops"],
+            "conditionals": final_state["conditionals"],
+            "branches": final_state["branches"],
+            "max_nesting_depth": final_state["max_nesting_depth"],
+            "parameters": final_state["parameters"],
+        },
 
-    # Multi-agent reasoning
-    "bug_report": "",
-    "specialist_review": "",
-    "solution": "",
+        "uncertainty": final_state["uncertainty"],
+        "ambiguity": final_state["ambiguity"],
+        "confidence": final_state["confidence"],
 
-    # Execution-based verification
-"test_cases": [
-    {
-        "test_code": """
-students = [
-    {"name": "Alice", "scores": [80, 90, 70]},
-    {"name": "Bob", "scores": [95, 85, 90]},
-    {"name": "Charlie", "scores": [60, 100, 80]},
-]
+        "escalation_score": final_state["escalation_score"],
+        "collaboration_level": final_state["collaboration_level"],
 
-result = highest_student(students)
+        "bug_report": final_state["bug_report"],
+        "specialist_review": final_state["specialist_review"],
+        "solution": final_state["solution"],
 
-assert result["name"] == "Bob"
-"""
-    },
-    {
-        "test_code": """
-students = [
-    {"name": "Alice", "scores": [100, 100]},
-    {"name": "Bob", "scores": [50, 60]},
-]
+        "test_cases": final_state["test_cases"],
 
-result = highest_student(students)
+        "execution_status": final_state["execution_status"],
+        "execution_results": final_state["execution_results"],
+        "tests_passed": final_state["tests_passed"],
+        "tests_failed": final_state["tests_failed"],
 
-assert result["name"] == "Alice"
-"""
-    },
-],
+        "correction_attempts": final_state["correction_attempts"],
 
-"execution_results": [],
-"tests_passed": 0,
-"tests_failed": 0,
-"execution_status": "",
+        "nodes_activated": final_state["nodes_activated"],
 
-# Self-correction
-"correction_attempts": 0,
+        "verification": final_state["verification"],
+        "result": final_state["result"],
 
-# Final verification
-"verification": "",
-"result": "",
-
-    # Final verification
-    "verification": "",
-    "result": "",
-}
-
-    output = graph.invoke(initial_state)
-
-    print("\n========== ADAPTIVE DEBUGGING RESULT ==========")
-
-    print("\n--- ROUTING ---")
-    print("Complexity:", output["complexity"])
-    print("Uncertainty:", output["uncertainty"])
-    print("Ambiguity:", output["ambiguity"])
-    print("Confidence:", output["confidence"])
-    print("Escalation Score:", output["escalation_score"])
-    print("Collaboration Level:", output["collaboration_level"])
-
-    print("\n--- CODE ANALYSIS ---")
-    print(output["analysis"])
-
-    print("\n--- BUG REPORT ---")
-    print(output["bug_report"])
-
-    if output["collaboration_level"] == "full":
-        print("\n--- SPECIALIST REVIEW ---")
-        print(output["specialist_review"])
-
-    print("\n--- GENERATED SOLUTION ---")
-    print(output["solution"])
-
-    print("\n--- EXECUTION RESULTS ---")
-
-    for index, result in enumerate(
-        output["execution_results"],
-        start=1,
-    ):
-        print(f"\nTest {index}")
-        print("Passed:", result["passed"])
-        print("Return Code:", result["return_code"])
-        print("Timed Out:", result["timed_out"])
-
-        if result["stdout"]:
-            print("Output:")
-            print(result["stdout"])
-
-        if result["stderr"]:
-            print("Error:")
-            print(result["stderr"])
-
-    print("\nTests Passed:", output["tests_passed"])
-    print("Tests Failed:", output["tests_failed"])
-    print("Execution Status:", output["execution_status"])
-
-    print("\n--- FINAL VERIFICATION ---")
-    print(output["verification"])
-
-    print("\n==============================================")
-
-
-if __name__ == "__main__":
-    main()
+        "metrics": metrics,
+    }

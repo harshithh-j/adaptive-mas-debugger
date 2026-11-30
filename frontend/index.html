@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Adaptive Multi-Agent Debugger</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <div class="container">
+
+        <header>
+            <h1>Adaptive Multi-Agent Debugger</h1>
+            <p>
+                Adaptive Multi-Agent Reasoning with Dynamic Collaboration
+                Selection for Automated Code Debugging
+            </p>
+        </header>
+
+
+        <!-- INPUT SECTION -->
+        <section class="card">
+
+            <h2>Debugging Input</h2>
+
+            <label for="problem">Problem Description</label>
+
+            <textarea
+                id="problem"
+                placeholder="Describe the programming problem..."
+            ></textarea>
+
+
+            <label for="code">Code</label>
+
+            <textarea
+                id="code"
+                class="code-input"
+                placeholder="Paste your Python code here..."
+            ></textarea>
+
+
+            <button id="debugButton">
+                Debug Code
+            </button>
+
+        </section>
+
+
+        <!-- ADAPTIVE ANALYSIS -->
+        <section class="card">
+
+            <h2>Adaptive Analysis</h2>
+
+            <div class="metrics-grid">
+
+                <div class="metric">
+                    <span>Complexity</span>
+                    <strong id="complexity">—</strong>
+                </div>
+
+                <div class="metric">
+                    <span>Uncertainty</span>
+                    <strong id="uncertainty">—</strong>
+                </div>
+
+                <div class="metric">
+                    <span>Ambiguity</span>
+                    <strong id="ambiguity">—</strong>
+                </div>
+
+                <div class="metric">
+                    <span>Confidence</span>
+                    <strong id="confidence">—</strong>
+                </div>
+
+            </div>
+
+
+            <div class="routing">
+
+                <div>
+                    <span>Escalation Score</span>
+                    <strong id="escalationScore">—</strong>
+                </div>
+
+                <div>
+                    <span>Collaboration Level</span>
+                    <strong id="collaborationLevel">—</strong>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- AGENT PIPELINE -->
+        <section class="card">
+
+            <h2>Agent Pipeline</h2>
+
+            <div id="agentPipeline">
+
+                <div class="agent">
+                    <span class="status">●</span>
+                    Code Analyst
+                </div>
+
+                <div class="arrow">↓</div>
+
+                <div class="agent">
+                    <span class="status">●</span>
+                    Adaptive Router
+                </div>
+
+                <div class="arrow">↓</div>
+
+                <div class="agent">
+                    <span class="status">●</span>
+                    Debugging Agents
+                </div>
+
+                <div class="arrow">↓</div>
+
+                <div class="agent">
+                    <span class="status">●</span>
+                    Verifier
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- RESULT -->
+        <section class="card">
+
+            <h2>Debugging Result</h2>
+
+            <div class="result-box">
+
+                <h3>Solution</h3>
+
+                <pre id="solution">Waiting for debugging...</pre>
+
+            </div>
+
+
+            <div class="verification">
+
+                <div>
+                    <span>Execution Status</span>
+                    <strong id="executionStatus">—</strong>
+                </div>
+
+                <div>
+                    <span>Correction Attempts</span>
+                    <strong id="correctionAttempts">—</strong>
+                </div>
+
+                <div>
+                    <span>LLM Calls</span>
+                    <strong id="llmCalls">—</strong>
+                </div>
+
+                <div>
+                    <span>LLM Time</span>
+                    <strong id="llmTime">—</strong>
+                </div>
+
+            </div>
+
+        </section>
+
+    </div>
+
+
+    <script src="app.js"></script>
+
+</body>
+</html>
